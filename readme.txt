@@ -27,8 +27,3 @@ Pour exécuter ce projet, vous devez avoir :
   - `fastapi` et `uvicorn` (pour l’API REST)
   - `pydantic` (pour la validation des entrées)
 
-### Installation
-1. Clonez ce dépôt GitHub :
-   ```bash
-   git clone <URL-du-dépôt>
-   cd pitstop
