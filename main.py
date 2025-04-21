@@ -7,7 +7,7 @@ import spacy
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(message)s")
 
 # Set your OpenAI API key
-client = openai.OpenAI(api_key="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")
+client = openai.OpenAI(api_key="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")
 
 
 # Load spaCy language model
