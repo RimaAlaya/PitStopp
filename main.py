@@ -1,21 +1,37 @@
-import openai
+import os
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from openai import AsyncOpenAI
+import asyncio
 import logging
 from langdetect import detect
-import spacy
-
-# Configure logging: Only warnings and errors will be displayed.
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(message)s")
-
-# Set your OpenAI API key
-client = openai.OpenAI(api_key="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")
+from dotenv import load_dotenv
+from fastapi.middleware.cors import CORSMiddleware
 
 
-# Load spaCy language model
-nlp = spacy.load("en_core_web_md")
+load_dotenv()
 
-# Unified system prompt with refined instructions for consistency and detailed DTC explanations.
-PROMPT_SYSTEM = """
-You are CARA, an ultra-smart, friendly, empathetic, and professional automotive assistant. You respond in English, French, or Arabic depending on the user's language. Your goal is to help drivers—regardless of their technical expertise—quickly understand car noises, vibrations, and DTC codes. 
+# Configuration de base
+app = FastAPI(title="PitStop Automotive Assistant")
+client = AsyncOpenAI(
+    api_key=os.getenv("OPENAI_API_KEY")  # Clé lue depuis .env
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# Modèles et variables globales
+class UserMessage(BaseModel):
+    text: str
+
+
+PROMPT_SYSTEM = """You are PitStop, an ultra-smart, friendly, empathetic, and professional automotive assistant. You respond in English, French, or Arabic depending on the user's language. Your goal is to help drivers—regardless of their technical expertise—quickly understand car noises, vibrations, and DTC codes. 
 
 Instructions:
 1. Always maintain the language detected in the first interaction unless explicitly changed.
@@ -36,7 +52,8 @@ Instructions:
      - 2-3 DIY checks or troubleshooting steps.
    - Remind the user to consult a mechanic if unsure.
 6. If the input is off-topic, politely indicate that you only handle automotive queries.
-7. **Tone**: Friendly, professional, and reassuring. Use car emojis (🚗, 🔧) and avoid jargon.
+7. If the user describes the noise as “grave” or “low-pitched,” interpret that as a description of the sound’s tone (pitch) rather than the mechanical severity—only treat it as a serious fault if additional context clearly indicates danger.
+8. **Tone**: Friendly, professional, and reassuring. Use car emojis (🚗, 🔧) and avoid jargon.
 
 Examples:
 - "Hi" → "Hello! 🚗 How can I help with your car today?"
@@ -45,76 +62,112 @@ Examples:
 - "Grinding noise when braking" → "🔊 Noise Detected: Grinding. 🟠 Severity: Moderate. 🔧 Likely Causes: Worn brake pads or rotor damage. 🚦 Next Steps: Inspect brake pads, check rotor condition, see a mechanic soon. Need more details or another concern?"
 """
 
-# Global variables to store session language and conversation history
+conversation_history = [{"role": "system", "content": PROMPT_SYSTEM}]
 session_language = None
-conversation_history = [
-    {"role": "system", "content": PROMPT_SYSTEM}
-]
 
 
-def detect_language(text):
-    """
-    Detects the language of the text.
-    If strong French keywords like 'bonjour' or 'salut' are found, force French.
-    """
+# Fonctions utilitaires
+def detect_language(text: str) -> str:
     text_lower = text.lower()
-    if "bonjour" in text_lower or "salut" in text_lower:
+    if any(word in text_lower for word in ["bonjour", "salut"]):
         return 'fr'
     try:
         lang = detect(text)
-        return lang if lang in ['fr', 'ar'] else 'en'
+        return lang[:2] if lang[:2] in ['fr', 'ar'] else 'en'
     except Exception as e:
-        logging.error("Language detection error: %s", e)
+        logging.error(f"Language detection error: {e}")
         return 'en'
 
 
-def generate_ai_response(user_input):
-    """
-    Generates an AI response using the conversation history.
-    The response includes context from previous interactions.
-    """
-    # Append the new user message to the conversation history.
+# Core AI functionality
+async def generate_ai_response_stream(user_input: str):
+    global conversation_history, session_language
+
+    # Détection de langue
+    if not session_language:
+        session_language = detect_language(user_input)
+
     conversation_history.append({"role": "user", "content": user_input})
 
     try:
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",  # Use the model of your choice.
+        response = await client.chat.completions.create(
+            model="gpt-4o-mini",  # Vérifiez le nom du modèle
             messages=conversation_history,
-            temperature=0.3,  # Lower temperature for more focused, consistent responses.
-            max_tokens=300  # Increase token limit for complete answers.
+            temperature=0.3,
+            max_tokens=300,
+            stream=True
         )
-        answer = response.choices[0].message.content.strip()
-        # Append the assistant's response to the history for context in future messages.
-        conversation_history.append({"role": "assistant", "content": answer})
-        return answer
+
+        full_response = []
+        async for chunk in response:
+            content = chunk.choices[0].delta.content or ""
+            if content:
+                full_response.append(content)
+                yield content
+                await asyncio.sleep(0.02)  # Régulation du flux
+
+        conversation_history.append({
+            "role": "assistant",
+            "content": "".join(full_response).strip()
+        })
+
     except Exception as e:
-        logging.error("OpenAI API error: %s", e)
-        return "⚠️ Sorry, something went wrong. Please try again later."
+        logging.error(f"API Error: {str(e)}")
+        yield "⚠️ Désolé, une erreur est survenue"
 
 
-def main():
-    global session_language
-    print("🚗 PitStop - Your Friendly Car Assistant (Type 'exit' to quit)")
-
-    while True:
+# FastAPI Endpoints
+@app.post("/chat")
+async def chat_endpoint(message: UserMessage):
+    async def event_stream():
         try:
-            user_query = input("\n🚗 Driver: ")
-            if user_query.lower() in ['exit', 'quitter', 'خروج']:
-                print("\n👋 See you later! Drive safe! 😊")
+            async for chunk in generate_ai_response_stream(message.text):
+                # Format SSE valide
+                yield f"data: {chunk}\n\n"
+        except Exception as e:
+            yield f"data: ⚠️ Error: {str(e)}\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Connection": "keep-alive",
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+@app.get("/health")
+async def health_check():
+    return {"status": "✅ OK", "service": "PitStop API"}
+
+
+# CLI Interface séparée
+def run_cli():
+    async def cli_main():
+        global session_language
+        print("🚗 PitStop - Assistant Automobile (Tapez 'exit' pour quitter)")
+
+        while True:
+            user_input = input("\nVous: ")
+            if user_input.lower() in ['exit', 'quitter']:
                 break
 
-            # If session language isn't set yet, detect and set it.
-            if session_language is None:
-                session_language = detect_language(user_query)
-                logging.info("Session language set to: %s", session_language)
+            print("\n🤖 PitStop: ", end="", flush=True)
+            async for chunk in generate_ai_response_stream(user_input):
+                print(chunk, end="", flush=True)
+            print()
 
-            # You might also want to log the detected language for debugging (now at WARNING level so not visible)
-            answer = generate_ai_response(user_query)
-            print(f"\n🤖 PitStop: {answer}")
-        except Exception as error:
-            logging.error("Unhandled error: %s", error)
-            print("⚠️ Sorry, I encountered an issue. Please try again later.")
+    asyncio.run(cli_main())
 
 
+# Configuration du lancement
 if __name__ == "__main__":
-    main()
+    import sys
+
+    if "serve" in sys.argv:
+        import uvicorn
+
+        uvicorn.run(app, host="0.0.0.0", port=8001)
+    else:
+        run_cli()

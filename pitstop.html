@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PitStop - Assistant Automobile</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .chat-container {
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+        .chat-messages {
+            height: 400px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        .user-message {
+            background-color: #e1f5fe;
+            text-align: right;
+            margin-left: 20%;
+        }
+        .bot-message {
+            background-color: #f1f1f1;
+            margin-right: 20%;
+        }
+        .input-area {
+            display: flex;
+            margin-bottom: 10px;
+        }
+        #user-input {
+            flex-grow: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .status {
+            font-size: 14px;
+            color: #777;
+        }
+        .typing {
+            font-style: italic;
+            color: #888;
+        }
+        .settings {
+            margin-bottom: 20px;
+            padding: 10px;
+            background-color: #f8f8f8;
+            border-radius: 4px;
+        }
+        .port-input {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .port-input label {
+            margin-right: 10px;
+        }
+        .port-input input {
+            width: 80px;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="header">
+            <div class="logo">🚗 PitStop</div>
+            <div class="status" id="status">Connecté</div>
+        </div>
+
+        <div class="settings">
+            <div class="port-input">
+                <label for="server-port">Port du serveur:</label>
+                <input type="number" id="server-port" value="5000" min="1" max="65535">
+                <button onclick="updatePort()">Appliquer</button>
+            </div>
+            <div id="connection-status">État: En attente de test</div>
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+            <div class="message bot-message">
+                Bonjour! 🚗 Comment puis-je vous aider avec votre voiture aujourd'hui?
+            </div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Décrivez votre problème de voiture ici..." autofocus>
+            <button onclick="sendMessage()">Envoyer</button>
+        </div>
+    </div>
+
+    <script>
+        const messagesContainer = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const statusIndicator = document.getElementById('status');
+        const portInput = document.getElementById('server-port');
+        const connectionStatus = document.getElementById('connection-status');
+
+        let serverPort = 8001;
+        let serverBaseUrl = `http://localhost:${serverPort}`;
+
+        // Fonction pour mettre à jour le port et tester la connexion
+        function updatePort() {
+            const newPort = parseInt(portInput.value);
+            if (isNaN(newPort) || newPort < 1 || newPort > 65535) {
+                alert("Veuillez entrer un numéro de port valide (1-65535)");
+                return;
+            }
+
+            serverPort = newPort;
+            serverBaseUrl = `http://localhost:${serverPort}`;
+            connectionStatus.textContent = "État: Test de connexion...";
+
+            // Tester la connexion
+            fetch(`${serverBaseUrl}/health`)
+                .then(response => {
+                    if (response.ok) {
+                        connectionStatus.textContent = "État: Connecté au serveur ✅";
+                        connectionStatus.style.color = "green";
+                    } else {
+                        connectionStatus.textContent = "État: Erreur de connexion ❌";
+                        connectionStatus.style.color = "red";
+                    }
+                })
+                .catch(error => {
+                    connectionStatus.textContent = `État: Impossible de se connecter au serveur ❌ (${error.message})`;
+                    connectionStatus.style.color = "red";
+                });
+        }
+
+        // Tester la connexion au chargement
+        window.addEventListener('load', updatePort);
+
+        // Fonction pour ajouter un message à la conversation
+        function addMessage(text, isUser) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            messageDiv.textContent = text;
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // Fonction pour gérer l'envoi du message
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            addMessage(message, true);
+            userInput.value = '';
+
+            statusIndicator.textContent = 'En train de répondre...';
+            statusIndicator.className = 'status typing';
+
+            try {
+                const response = await fetch(`${serverBaseUrl}/chat`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ text: message })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let botMessage = null;
+
+                while(true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const events = chunk.split('\n\n');
+
+                    for (const event of events) {
+                        if (event.startsWith('data: ')) {
+                            const content = event.replace('data: ', '');
+                            buffer += content;
+
+                            if (!botMessage) {
+                                botMessage = document.createElement('div');
+                                botMessage.className = 'message bot-message';
+                                messagesContainer.appendChild(botMessage);
+                            }
+
+                            botMessage.textContent = buffer;
+                            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                        }
+                    }
+                }
+
+            } catch (error) {
+                console.error('Erreur:', error);
+                addMessage(`⚠️ Erreur: ${error.message}`, false);
+            }
+
+            statusIndicator.textContent = 'Connecté';
+            statusIndicator.className = 'status';
+        }
+        // Gérer l'appui sur Entrée dans le champ de saisie
+        userInput.addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
