@@ -1,5 +1,7 @@
 import os
-
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -140,6 +142,8 @@ async def chat_endpoint(message: UserMessage):
 @app.get("/health")
 async def health_check():
     return {"status": "✅ OK", "service": "PitStop API"}
+
+app.mount("/", StaticFiles(directory="html", html=True), name="html")
 
 
 # CLI Interface séparée
