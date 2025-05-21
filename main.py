@@ -1,9 +1,10 @@
 import os
+from fastapi import FastAPI, Request, HTTPException, status, Depends, Header
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from openai import AsyncOpenAI
 import asyncio
@@ -11,15 +12,31 @@ import logging
 from langdetect import detect
 from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
+import secrets
+from starlette.responses import Response
 
 
 load_dotenv()
+load_dotenv(".env.local", override=True)
 
 # Configuration de base
-app = FastAPI(title="PitStop Automotive Assistant")
-client = AsyncOpenAI(
-    api_key=os.getenv("OPENAI_API_KEY")  # Clé lue depuis .env
+app = FastAPI(
+    title="PitStop Automotive Assistant",
+    docs_url=None,      # désactive /docs automatique
+    redoc_url=None,     # désactive /redoc automatique
+    openapi_url="/openapi.json"  # tu peux laisser ou renommer la spec si tu veux
 )
+client = AsyncOpenAI(
+    api_key=os.getenv("OPENAI_API_KEY")
+)
+security = HTTPBasic()
+
+API_KEY = os.getenv("API_KEY")
+BASIC_USER = os.getenv("BASIC_AUTH_USERNAME")
+BASIC_PASS = os.getenv("BASIC_AUTH_PASSWORD")
+
+# --- Setup de l’app FastAPI ---
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -118,9 +135,53 @@ async def generate_ai_response_stream(user_input: str):
         yield "⚠️ Désolé, une erreur est survenue"
 
 
+# --- Middleware pour protéger `/docs` et fichiers statiques sur `/` ---
+@app.middleware("http")
+async def basic_auth_middleware(request: Request, call_next):
+    path = request.url.path
+
+    # Ne protéger que la racine "/" et "/docs"
+    if path == "/" or path.startswith("/docs"):
+        try:
+            credentials: HTTPBasicCredentials = await security(request)
+        except HTTPException:
+            # Répondre avec le challenge Basic Auth
+            return Response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Basic"},
+            )
+
+        valid_user = secrets.compare_digest(credentials.username, BASIC_USER)
+        valid_pass = secrets.compare_digest(credentials.password, BASIC_PASS)
+        if not (valid_user and valid_pass):
+            return Response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Basic"},
+            )
+
+    # Tout est ok, on passe à la requête suivante
+    return await call_next(request)
+
+# --- Route personnalisée pour Swagger UI (protégée par le middleware) ---
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui():
+    return get_swagger_ui_html(
+        openapi_url="/openapi.json",
+        title="API Docs sécurisées"
+    )
+
+# --- Dépendance pour vérifier l’API key sur les endpoints ---
+def verify_api_key(x_api_key: str = Header(..., alias="X-API-Key")):
+    if not API_KEY or not secrets.compare_digest(x_api_key, API_KEY):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Clé API invalide")
+
+
+
 # FastAPI Endpoints
 @app.post("/chat")
-async def chat_endpoint(message: UserMessage):
+async def chat_endpoint(message: UserMessage,
+    _: None = Depends(verify_api_key)
+):
     async def event_stream():
         try:
             async for chunk in generate_ai_response_stream(message.text):
@@ -140,10 +201,12 @@ async def chat_endpoint(message: UserMessage):
     )
 
 @app.get("/health")
-async def health_check():
+async def health_check(
+        _: None = Depends(verify_api_key)
+):
     return {"status": "✅ OK", "service": "PitStop API"}
 
-app.mount("/", StaticFiles(directory="html", html=True), name="html")
+app.mount("/", StaticFiles(directory="html", html=True), name="static")
 
 
 # CLI Interface séparée
@@ -172,6 +235,6 @@ if __name__ == "__main__":
     if "serve" in sys.argv:
         import uvicorn
 
-        uvicorn.run(app, host="0.0.0.0", port=8001)
+        uvicorn.run(app, host="0.0.0.0", port=8002)
     else:
         run_cli()

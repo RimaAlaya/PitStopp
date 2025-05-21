@@ -75,31 +75,13 @@
         .status {
             font-size: 14px;
             color: #777;
+            margin-left: auto;
         }
         .typing {
             font-style: italic;
             color: #888;
         }
-        .settings {
-            margin-bottom: 20px;
-            padding: 10px;
-            background-color: #f8f8f8;
-            border-radius: 4px;
-        }
-        .port-input {
-            display: flex;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-        .port-input label {
-            margin-right: 10px;
-        }
-        .port-input input {
-            width: 80px;
-            padding: 5px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
+        .api-url-input
     </style>
 </head>
 <body>
@@ -109,19 +91,10 @@
             <div class="status" id="status">Connecté</div>
         </div>
 
-        <div class="settings">
-            <div class="port-input">
-                <label for="server-port">Port du serveur:</label>
-                <input type="number" id="server-port" value="5000" min="1" max="65535">
-                <button onclick="updatePort()">Appliquer</button>
-            </div>
-            <div id="connection-status">État: En attente de test</div>
-        </div>
+        <!-- La configuration de l'URL a été supprimée pour une interface plus simple -->
 
         <div class="chat-messages" id="chat-messages">
-            <div class="message bot-message">
-                Bonjour! 🚗 Comment puis-je vous aider avec votre voiture aujourd'hui?
-            </div>
+            <!-- Le message de bienvenue initial a été supprimé -->
         </div>
 
         <div class="input-area">
@@ -134,43 +107,10 @@
         const messagesContainer = document.getElementById('chat-messages');
         const userInput = document.getElementById('user-input');
         const statusIndicator = document.getElementById('status');
-        const portInput = document.getElementById('server-port');
-        const connectionStatus = document.getElementById('connection-status');
-
-        let serverPort = 8001;
-        let serverBaseUrl = `http://localhost:${serverPort}`;
-
-        // Fonction pour mettre à jour le port et tester la connexion
-        function updatePort() {
-            const newPort = parseInt(portInput.value);
-            if (isNaN(newPort) || newPort < 1 || newPort > 65535) {
-                alert("Veuillez entrer un numéro de port valide (1-65535)");
-                return;
-            }
-
-            serverPort = newPort;
-            serverBaseUrl = `http://localhost:${serverPort}`;
-            connectionStatus.textContent = "État: Test de connexion...";
-
-            // Tester la connexion
-            fetch(`${serverBaseUrl}/health`)
-                .then(response => {
-                    if (response.ok) {
-                        connectionStatus.textContent = "État: Connecté au serveur ✅";
-                        connectionStatus.style.color = "green";
-                    } else {
-                        connectionStatus.textContent = "État: Erreur de connexion ❌";
-                        connectionStatus.style.color = "red";
-                    }
-                })
-                .catch(error => {
-                    connectionStatus.textContent = `État: Impossible de se connecter au serveur ❌ (${error.message})`;
-                    connectionStatus.style.color = "red";
-                });
-        }
-
-        // Tester la connexion au chargement
-        window.addEventListener('load', updatePort);
+        // URL de base de l'API - directement configurée ici
+        let apiBaseUrl = "https://chatbot.waycare.app";
+        // Pour un déploiement sur le web, remplacez l'URL ci-dessus par votre domaine
+        // Exemple: let apiBaseUrl = "https://votre-domaine.com";
 
         // Fonction pour ajouter un message à la conversation
         function addMessage(text, isUser) {
@@ -193,7 +133,7 @@
             statusIndicator.className = 'status typing';
 
             try {
-                const response = await fetch(`${serverBaseUrl}/chat`, {
+                const response = await fetch(`${apiBaseUrl}/chat`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -238,6 +178,7 @@
             statusIndicator.textContent = 'Connecté';
             statusIndicator.className = 'status';
         }
+
         // Gérer l'appui sur Entrée dans le champ de saisie
         userInput.addEventListener('keypress', function(event) {
             if (event.key === 'Enter') {
