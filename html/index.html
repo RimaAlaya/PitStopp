@@ -1,105 +1,22 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PitStop - Assistant Automobile</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: #f5f5f5;
-        }
-        .chat-container {
-            background-color: white;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-            padding: 20px;
-        }
-        .chat-messages {
-            height: 400px;
-            overflow-y: auto;
-            margin-bottom: 20px;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-        }
-        .message {
-            margin-bottom: 15px;
-            padding: 10px;
-            border-radius: 8px;
-        }
-        .user-message {
-            background-color: #e1f5fe;
-            text-align: right;
-            margin-left: 20%;
-        }
-        .bot-message {
-            background-color: #f1f1f1;
-            margin-right: 20%;
-        }
-        .input-area {
-            display: flex;
-            margin-bottom: 10px;
-        }
-        #user-input {
-            flex-grow: 1;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            margin-right: 10px;
-        }
-        button {
-            padding: 10px 20px;
-            background-color: #4CAF50;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-        button:hover {
-            background-color: #45a049;
-        }
-        .header {
-            display: flex;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-        .logo {
-            font-size: 24px;
-            font-weight: bold;
-            margin-right: 10px;
-        }
-        .status {
-            font-size: 14px;
-            color: #777;
-            margin-left: auto;
-        }
-        .typing {
-            font-style: italic;
-            color: #888;
-        }
-        .api-url-input
-    </style>
-</head>
+<!-- ... (head identique) ... -->
 <body>
     <div class="chat-container">
         <div class="header">
             <div class="logo">🚗 PitStop</div>
-            <div class="status" id="status">Connecté</div>
+            <div class="status" id="status">Déconnecté</div>
         </div>
 
-        <!-- La configuration de l'URL a été supprimée pour une interface plus simple -->
-
-        <div class="chat-messages" id="chat-messages">
-            <!-- Le message de bienvenue initial a été supprimé -->
+        <div class="config-area">
+            <h4>Configuration API</h4>
+            <input type="password" id="api-key" class="config-input" placeholder="Clé API (obligatoire)">
+            <button onclick="testConnection()">Tester la connexion</button>
         </div>
+
+        <div class="chat-messages" id="chat-messages"></div>
 
         <div class="input-area">
-            <input type="text" id="user-input" placeholder="Décrivez votre problème de voiture ici..." autofocus>
-            <button onclick="sendMessage()">Envoyer</button>
+            <input type="text" id="user-input" placeholder="Décrivez votre problème de voiture ici..." autofocus disabled>
+            <button onclick="sendMessage()" id="send-btn" disabled>Envoyer</button>
         </div>
     </div>
 
@@ -107,22 +24,67 @@
         const messagesContainer = document.getElementById('chat-messages');
         const userInput = document.getElementById('user-input');
         const statusIndicator = document.getElementById('status');
-        // URL de base de l'API - directement configurée ici
-        let apiBaseUrl = "https://chatbot.waycare.app";
-        // Pour un déploiement sur le web, remplacez l'URL ci-dessus par votre domaine
-        // Exemple: let apiBaseUrl = "https://votre-domaine.com";
+        const apiKeyInput = document.getElementById('api-key');
+        const sendBtn = document.getElementById('send-btn');
 
-        // Fonction pour ajouter un message à la conversation
-        function addMessage(text, isUser) {
+        let apiBaseUrl = "https://chatbot.waycare.app"; // fixe
+        let apiKey = "";
+        let isConnected = false;
+
+        async function testConnection() {
+            apiKey = apiKeyInput.value.trim();
+
+            if (!apiKey) {
+                addMessage("⚠️ Veuillez renseigner la clé API", false, "error-message");
+                return;
+            }
+
+            statusIndicator.textContent = 'Test de connexion...';
+            statusIndicator.className = 'status typing';
+
+            try {
+                const response = await fetch(`${apiBaseUrl}/health`, {
+                    method: 'GET',
+                    headers: {
+                        'X-API-Key': apiKey,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (response.ok) {
+                    statusIndicator.textContent = 'Connecté ✅';
+                    statusIndicator.className = 'status';
+                    isConnected = true;
+                    userInput.disabled = false;
+                    sendBtn.disabled = false;
+                } else {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+            } catch (error) {
+                console.error('Erreur de connexion:', error);
+                statusIndicator.textContent = 'Erreur de connexion ❌';
+                statusIndicator.className = 'status';
+                addMessage(`❌ Erreur de connexion: ${error.message}`, false, "error-message");
+                isConnected = false;
+                userInput.disabled = true;
+                sendBtn.disabled = true;
+            }
+        }
+
+        function addMessage(text, isUser, extraClass = '') {
             const messageDiv = document.createElement('div');
-            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'} ${extraClass}`;
             messageDiv.textContent = text;
             messagesContainer.appendChild(messageDiv);
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
         }
 
-        // Fonction pour gérer l'envoi du message
         async function sendMessage() {
+            if (!isConnected) {
+                addMessage("⚠️ Veuillez d'abord tester la connexion API", false, "error-message");
+                return;
+            }
+
             const message = userInput.value.trim();
             if (!message) return;
 
@@ -136,17 +98,22 @@
                 const response = await fetch(`${apiBaseUrl}/chat`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/json'
+                        'Content-Type': 'application/json',
+                        'X-API-Key': apiKey
                     },
                     body: JSON.stringify({ text: message })
                 });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = '';
                 let botMessage = null;
 
-                while(true) {
+                while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
 
@@ -156,35 +123,41 @@
                     for (const event of events) {
                         if (event.startsWith('data: ')) {
                             const content = event.replace('data: ', '');
-                            buffer += content;
+                            if (content.trim()) {
+                                buffer += content;
 
-                            if (!botMessage) {
-                                botMessage = document.createElement('div');
-                                botMessage.className = 'message bot-message';
-                                messagesContainer.appendChild(botMessage);
+                                if (!botMessage) {
+                                    botMessage = document.createElement('div');
+                                    botMessage.className = 'message bot-message';
+                                    messagesContainer.appendChild(botMessage);
+                                }
+
+                                botMessage.textContent = buffer;
+                                messagesContainer.scrollTop = messagesContainer.scrollHeight;
                             }
-
-                            botMessage.textContent = buffer;
-                            messagesContainer.scrollTop = messagesContainer.scrollHeight;
                         }
                     }
                 }
 
             } catch (error) {
                 console.error('Erreur:', error);
-                addMessage(`⚠️ Erreur: ${error.message}`, false);
+                addMessage(`⚠️ Erreur: ${error.message}`, false, "error-message");
             }
 
-            statusIndicator.textContent = 'Connecté';
+            statusIndicator.textContent = 'Connecté ✅';
             statusIndicator.className = 'status';
         }
 
-        // Gérer l'appui sur Entrée dans le champ de saisie
-        userInput.addEventListener('keypress', function(event) {
-            if (event.key === 'Enter') {
+        userInput.addEventListener('keypress', function (event) {
+            if (event.key === 'Enter' && !userInput.disabled) {
                 sendMessage();
+            }
+        });
+
+        apiKeyInput.addEventListener('keypress', function (event) {
+            if (event.key === 'Enter') {
+                testConnection();
             }
         });
     </script>
 </body>
-</html>
