@@ -179,8 +179,8 @@ def verify_api_key(x_api_key: str = Header(..., alias="X-API-Key")):
 
 # FastAPI Endpoints
 @app.post("/chat")
-async def chat_endpoint(message: UserMessage,
-    _: None = Depends(verify_api_key)
+async def chat_endpoint(message: UserMessage
+
 ):
     async def event_stream():
         try:
@@ -206,7 +206,7 @@ async def health_check(
 ):
     return {"status": "✅ OK", "service": "PitStop API"}
 
-app.mount("/", StaticFiles(directory="html", html=True), name="static")
+app.mount("/", StaticFiles(directory="html", html=True), name="html")
 
 
 # CLI Interface séparée
