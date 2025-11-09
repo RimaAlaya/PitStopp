@@ -9,6 +9,12 @@
 
 **PitStop** is an intelligent automotive AI assistant designed to help drivers diagnose car problems such as unusual noises, vibrations, and Diagnostic Trouble Codes (DTCs). Developed as part of the **WayCare** solution at XELERO, PitStop leverages OpenAI's GPT-4o-mini to provide conversational, multilingual support through both a CLI interface and a REST API via FastAPI.
 
+### 🎥 Demo Video
+
+[![PitStop Demo](https://img.youtube.com/vi/mAik-ViM5YQ/maxresdefault.jpg)](https://youtu.be/mAik-ViM5YQ)
+
+*Click the image above to watch the full demo*q
+
 ### 🎯 Key Features
 
 - **🌍 Multilingual Support**: Automatic language detection (English, French, Arabic) with seamless responses
@@ -277,18 +283,12 @@ Contributions are welcome! Please follow these steps:
 
 ---
 
-## 📝 License
+👥 Author
+Developed by Rima Alaya
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👥 Authors
-
-**XELERO WayCare Team**
-
-- Developed as part of the WayCare intelligent vehicle management solution
-- Built with ❤️ for safer, smarter driving
+Created as part of an internship project for WayCare at XELERO
+Contributions to the WayCare intelligent vehicle management solution
+Built with ❤️ for safer, smarter driving
 
 ---
 
@@ -312,3 +312,4 @@ For questions, issues, or feature requests:
 ---
 
 **Made with 🔧 by Rima - Driving Innovation in Automotive AI**
+
