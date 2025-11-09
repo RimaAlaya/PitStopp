@@ -3,6 +3,8 @@ version: '3.8'
 services:
   app:
     build: .
+    image: pitstop-app            # nom personnalisé de l'image Docker
+    container_name: PitStop      # nom fixe du conteneur
     ports:
       - "8002:8002"
     volumes:

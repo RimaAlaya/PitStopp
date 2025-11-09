@@ -179,7 +179,8 @@ def verify_api_key(x_api_key: str = Header(..., alias="X-API-Key")):
 
 # FastAPI Endpoints
 @app.post("/chat")
-async def chat_endpoint(message: UserMessage
+async def chat_endpoint(message: UserMessage,
+                        _: None = Depends(verify_api_key)
 
 ):
     async def event_stream():
